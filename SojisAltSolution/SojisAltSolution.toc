@@ -1,0 +1,14 @@
+## Interface: 16001
+## Title: Soji's Alt Solution
+## Notes: Every character on one page: level, XP, rested, profession cooldowns, where they logged off and time played. /sas
+## Author: Soji
+## Version: @project-version@
+## X-Curse-Project-ID: 1894904
+## SavedVariables: SASDB
+## IconTexture: Interface\AddOns\SojisAltSolution\media\icon_tile.tga
+
+Calc.lua
+Core.lua
+Skin.lua
+UI.lua
+Mini.lua

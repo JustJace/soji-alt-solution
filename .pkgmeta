@@ -1,0 +1,4 @@
+package-as: SojisAltSolution
+
+move-folders:
+  SojisAltSolution/SojisAltSolution: SojisAltSolution

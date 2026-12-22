@@ -1,0 +1,8 @@
+# Allow-list: only the addon and its README are public. Everything else stays local.
+/*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/.pkgmeta
+!/.github/
+!/SojisAltSolution/
