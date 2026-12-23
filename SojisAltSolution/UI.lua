@@ -835,7 +835,8 @@ K.shell({
     if m.profs > 0 then x = x + (m.profs - 1) * STEP + ICON + GAP end
     row.hasProfs = m.profs > 0
     for i = 1, 3 do at(row.cds[i], x + (i - 1) * STEP, -6) end
-    if m.cds > 0 then x = x + (m.cds - 1) * STEP + ICON + GAP end
+    -- Dedicated Study sits against the profession cooldowns as closely as the professions sit together
+    if m.cds > 0 then x = x + (m.cds - 1) * STEP + ICON + (m.study > 0 and STEP - ICON or GAP) end
     at(row.study, x, -6)
     if m.study > 0 then x = x + ICON + GAP end
     row.name:SetWidth(math.min(NAME_MAX, m.name) + 1)
