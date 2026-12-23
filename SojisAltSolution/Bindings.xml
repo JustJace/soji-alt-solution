@@ -1,0 +1,5 @@
+<Bindings>
+  <Binding name="SOJISALT_TOGGLE" category="Soji's Alt Solution">
+    SojisAltSolution.UI.Toggle()
+  </Binding>
+</Bindings>

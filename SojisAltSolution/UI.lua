@@ -10,10 +10,10 @@ local I = "Interface\\Icons\\"
 local PROF = { [171] = "Trade_Alchemy", [197] = "Trade_Tailoring", [165] = "Trade_LeatherWorking",
   [393] = "INV_Misc_Pelt_Wolf_01", [182] = "Trade_Herbalism", [186] = "Trade_Mining",
   [164] = "Trade_BlackSmithing", [333] = "Trade_Engraving", [202] = "Trade_Engineering" }
-local CD = { mooncloth = "INV_Fabric_MoonRag_01", transmute = "INV_Misc_StoneTablet_05",
+local CD = { study = "INV_Misc_Book_08", mooncloth = "INV_Fabric_MoonRag_01", transmute = "INV_Misc_StoneTablet_05",
   essence = "Spell_Nature_Acid_01", salt = "INV_Egg_05" }
 -- used until the game reports a craft's real duration
-local USUAL = { salt = 71 * 3600, mooncloth = 95 * 3600, transmute = 47 * 3600, essence = 23 * 3600 }
+local USUAL = { study = 23 * 3600, salt = 71 * 3600, mooncloth = 95 * 3600, transmute = 47 * 3600, essence = 23 * 3600 }
 local COIN = "Interface\\MoneyFrame\\UI-"
 local MEDIA = "Interface/AddOns/SojisAltSolution/media/"
 local ORDER = { transmute = 1, essence = 2, mooncloth = 3, salt = 4 }
@@ -455,7 +455,8 @@ function K.data(k)
   if levelling then d.untilFull = Calc.UntilFull(rec, d.rested) end
   d.fullText = not d.untilFull and "" or (d.untilFull == 0 and "full" or Calc.DaysHours(d.untilFull))
   for slot, cd in pairs(rec.cds) do
-    d.cds[#d.cds + 1] = { slot = slot, name = cd.name, left = Calc.Remaining(cd, t), dur = cd.dur, icon = cd.icon }
+    local item = { slot = slot, name = cd.name, left = Calc.Remaining(cd, t), dur = cd.dur, icon = cd.icon }
+    if slot == "study" then d.study = item else d.cds[#d.cds + 1] = item end
   end
   table.sort(d.cds, function(a, b2)
     local x, y = ORDER[a.slot] or 9, ORDER[b2.slot] or 9
@@ -764,6 +765,7 @@ K.shell({
     row.profs = { K.prof(row, 26), K.prof(row, 26) }
     row.cds = {}
     for i = 1, 3 do row.cds[i] = K.cooldown(row, 26) end
+    row.study = K.cooldown(row, 26)
     -- a profession slot not taken yet: the rank socket again, sized down to suit the smaller icons
     row.blanks = {}
     for i = 1, 2 do
@@ -786,7 +788,7 @@ K.shell({
     row.playedArea:SetPoint("LEFT", row.glass); row.playedArea:SetPoint("RIGHT", row.played); row.playedArea:SetHeight(18)
   end,
   measure = function(datas, width, totals)
-    local m = { rank = 0, name = 0, rest = 0, profs = 0, cds = 0, zone = 0, gold = 0, silver = 0, copper = 0, reals = 0, played = 0 }
+    local m = { rank = 0, name = 0, rest = 0, profs = 0, cds = 0, study = 0, zone = 0, gold = 0, silver = 0, copper = 0, reals = 0, played = 0 }
     local function fit(key, v) if v > m[key] then m[key] = v end end
     for _, d in ipairs(datas) do
       if (d.rec.pvp or 0) > 0 then m.rank = RANK + GAP end -- no column until someone has a rank
@@ -794,6 +796,7 @@ K.shell({
       if d.restText ~= "" then fit("rest", math.max(width(10, d.restText), width(9, d.fullText))) end
       if #d.rec.profs > 0 then m.profs = 2 end -- both slots show once anyone has one
       fit("cds", math.min(3, #d.cds))
+      if d.study then m.study = 1 end -- its own column, so it lines up down the rows
       fit("zone", 66) -- keeps the totals clear of the title bar buttons
       fit("zone", math.min(140, math.max(width(11, zoneName(d)), width(10, d.online and "online" or d.age))))
       local money = d.rec.money
@@ -833,6 +836,8 @@ K.shell({
     row.hasProfs = m.profs > 0
     for i = 1, 3 do at(row.cds[i], x + (i - 1) * STEP, -6) end
     if m.cds > 0 then x = x + (m.cds - 1) * STEP + ICON + GAP end
+    at(row.study, x, -6)
+    if m.study > 0 then x = x + ICON + GAP end
     row.name:SetWidth(math.min(NAME_MAX, m.name) + 1)
     local marks = {}
     local nums = { m.gold, m.silver, m.copper }
@@ -873,6 +878,7 @@ K.shell({
       for _, t in ipairs(row.blanks[i]) do t:SetShown(row.hasProfs and not d.profs[i]) end
     end
     for i = 1, 3 do row.cds[i]:Set(d.cds[i]) end
+    row.study:Set(d.study)
     row.zone:SetText(zoneName(d))
     row.age:SetText(d.online and "online" or d.age)
     local col = d.online and c.on or c.dim; row.age:SetTextColor(col[1], col[2], col[3])

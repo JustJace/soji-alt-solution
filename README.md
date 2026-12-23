@@ -1,7 +1,7 @@
 # Soji's Alt Solution
 
-One window for all your characters: level, XP and XP to go, rested, PvP rank, profession cooldowns, gold, Undermine Reals, where
-you logged off and time played. The totals sit in the title bar. `/sas` opens it.
+One window for all your characters: level, XP and XP to go, rested, PvP rank, profession and Dedicated Study cooldowns, gold, Undermine Reals, where
+you logged off and time played. The totals sit in the title bar. `/sas`, `/alts` or Shift-K opens it (change the key under Options > Keybindings).
 
 A character appears after you log in to it once with the addon enabled. Offline rested XP is a
 projection that includes each character's Well Rested rank as of its last login.

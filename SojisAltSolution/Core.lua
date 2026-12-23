@@ -18,6 +18,8 @@ for _, id in ipairs({ 17187, 11479, 11480, 1317279 }) do craft(id, "transmute", 
 for id = 17559, 17566 do craft(id, "essence", "Essence", ALCHEMY) end
 ns.CRAFTS = CRAFTS
 local SALT = 15846 -- Salt Shaker: an item cooldown, not a recipe
+local STUDY = 1225469 -- Dedicated Study: a spell from the Professions legacy tree, 23h cooldown
+ns.STUDY = STUDY
 
 local db, key
 local played       -- { total, at } from the last /played answer this session
@@ -112,7 +114,7 @@ local function scanProfessions()
   local has = {}
   for _, p in ipairs(list) do has[p.line or 0] = true end
   for slot, cd in pairs(c.cds) do
-    if not has[cd.line or 0] then c.cds[slot] = nil end
+    if slot ~= "study" and not has[cd.line or 0] then c.cds[slot] = nil end
   end
 end
 
@@ -228,33 +230,52 @@ local function scanWindow()
   for slot, b in pairs(best) do setCooldown(slot, b.name, b.line, b.left, true, b.duration, b.icon) end
 end
 
----------------------------------------------------------------------- Well Rested
--- Legacy talents are a trait tree, bought per character. The node is found by its English name.
-local TALENT = "Well Rested"
-
+---------------------------------------------------------------------- legacy talents
+-- Legacy talents are trait trees, bought per character.
 local function talentName(definitionID)
   local def = definitionID and C_Traits.GetDefinitionInfo(definitionID)
   if not def then return end
-  if def.overrideName and def.overrideName ~= "" then return def.overrideName end
-  return def.spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(def.spellID)
+  if def.overrideName and def.overrideName ~= "" then return def.overrideName, def.spellID end
+  return def.spellID and C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(def.spellID), def.spellID
 end
 
-local function scanWellRested()
-  local c, T = rec(), C_Traits
-  if not (c and T and T.GetConfigIDByTreeID and T.GetTreeNodes) or InCombatLockdown() then return end
-  local tree = Constants and Constants.LegacyConsts and Constants.LegacyConsts.LEGACY_TREE_ADVENTURE_ID
+-- The rank bought of the node `match(name, spellID)` picks out. nil = the tree can't be read (not
+-- loaded, or no Legacy trees yet) or has no such node: keep what we had.
+local function talentRank(treeKey, match)
+  local T = C_Traits
+  if not (T and T.GetConfigIDByTreeID and T.GetTreeNodes) then return end
+  local tree = Constants and Constants.LegacyConsts and Constants.LegacyConsts[treeKey]
   local config = tree and T.GetConfigIDByTreeID(tree)
-  if not config then return end -- not loaded, or no Legacy trees yet: keep what we had
+  if not config then return end
   for _, nodeID in ipairs(T.GetTreeNodes(tree) or {}) do
     local node = T.GetNodeInfo(config, nodeID)
     for _, entryID in ipairs(node and node.entryIDs or {}) do
       local entry = T.GetEntryInfo(config, entryID)
-      if entry and talentName(entry.definitionID) == TALENT then
-        c.wellRested = node.activeRank or 0
-        return
-      end
+      if entry and match(talentName(entry.definitionID)) then return node.activeRank or 0 end
     end
   end
+end
+
+local function scanWellRested()
+  local c = rec()
+  if not c or InCombatLockdown() then return end
+  local rank = talentRank("LEGACY_TREE_ADVENTURE_ID", function(name) return name == "Well Rested" end)
+  if rank then c.wellRested = rank end
+end
+
+local function scanStudy()
+  local c = rec()
+  if not c or InCombatLockdown() then return end
+  local rank = talentRank("LEGACY_TREE_PROFESSIONS_ID", function(name, spell)
+    return spell == STUDY or name == "Dedicated Study"
+  end)
+  if not (knows(STUDY) or (rank or 0) > 0) then
+    if rank == 0 and skillsSettled then c.cds.study = nil end -- the point was taken back
+    return
+  end
+  local left, duration = spellLeft(STUDY)
+  local icon = C_Spell and C_Spell.GetSpellTexture and C_Spell.GetSpellTexture(STUDY)
+  setCooldown("study", "Dedicated Study", nil, left, skillsSettled, duration, icon)
 end
 
 ---------------------------------------------------------------------- /played
@@ -327,6 +348,27 @@ function ns.Refresh()
   if ns.Mini then ns.Mini.Refresh() end
 end
 
+---------------------------------------------------------------------- key binding
+-- Bindings.xml lists the action under Options > Keybindings. Shift-K is handed to it once per
+-- binding set, and only if nothing else has that key and the action has none of its own.
+local ACTION = "SOJISALT_TOGGLE"
+_G.BINDING_NAME_SOJISALT_TOGGLE = "Open or close the window"
+
+local function offerKey()
+  local c = rec()
+  if not (c and SetBinding and GetBindingAction and GetBindingKey and SaveBindings and GetCurrentBindingSet) then return end
+  if InCombatLockdown() then return end -- PLAYER_REGEN_ENABLED tries again
+  local set = GetCurrentBindingSet()
+  if set ~= 1 and set ~= 2 then return end
+  local store = set == 2 and c or db -- character-specific bindings are offered per character
+  if store.keyOffered then return end
+  store.keyOffered = true
+  local taken = GetBindingAction("SHIFT-K")
+  if not GetBindingKey(ACTION) and (taken == nil or taken == "") and SetBinding("SHIFT-K", ACTION) then
+    SaveBindings(set)
+  end
+end
+
 ---------------------------------------------------------------------- events
 local queued
 local function queueRefresh()
@@ -341,6 +383,7 @@ local function capture()
   scanSpells()
   scanSalt()
   scanWellRested()
+  scanStudy()
   queueRefresh()
 end
 
@@ -370,6 +413,7 @@ function handlers.PLAYER_LOGIN()
     skillsSettled = true
     requestPlayed()
     capture()
+    offerKey()
   end)
   -- countdowns move on the clock
   C_Timer.NewTicker(30, function()
@@ -408,16 +452,19 @@ end
 handlers.PLAYER_LEAVING_WORLD = function() leaving = true end
 handlers.PLAYER_ENTERING_WORLD = function() leaving = false; position() end
 handlers.SKILL_LINES_CHANGED = capture
-handlers.TRAIT_CONFIG_UPDATED = function() scanWellRested(); queueRefresh() end
+handlers.TRAIT_CONFIG_UPDATED = function() scanWellRested(); scanStudy(); queueRefresh() end
 handlers.TRAIT_TREE_CURRENCY_INFO_UPDATED = handlers.TRAIT_CONFIG_UPDATED
-handlers.PLAYER_REGEN_ENABLED = capture
+handlers.PLAYER_REGEN_ENABLED = function()
+  capture()
+  if skillsSettled then offerKey() end
+end
 handlers.BAG_UPDATE_DELAYED = function() scanSalt(); queueRefresh() end
 handlers.BAG_UPDATE_COOLDOWN = handlers.BAG_UPDATE_DELAYED
 handlers.TRADE_SKILL_SHOW = function() C_Timer.After(0.5, function() scanWindow(); queueRefresh() end) end
 handlers.TRADE_SKILL_LIST_UPDATE = function() scanWindow(); queueRefresh() end
 handlers.UNIT_SPELLCAST_SUCCEEDED = function(unit, _, spell)
-  if unit ~= "player" or secret(spell) or not CRAFTS[spell] then return end
-  C_Timer.After(1, function() scanSpells(); scanWindow(); queueRefresh() end)
+  if unit ~= "player" or secret(spell) or not (CRAFTS[spell] or spell == STUDY) then return end
+  C_Timer.After(1, function() scanSpells(); scanStudy(); scanWindow(); queueRefresh() end)
 end
 
 local frame = CreateFrame("Frame")
@@ -430,6 +477,7 @@ for event in pairs(handlers) do pcall(frame.RegisterEvent, frame, event) end
 ---------------------------------------------------------------------- slash cmd
 SLASH_SOJISALT1 = "/sas"
 SLASH_SOJISALT2 = "/altsolution"
+SLASH_SOJISALT3 = "/alts"
 SlashCmdList.SOJISALT = function(msg)
   local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
   cmd = cmd:lower()
@@ -452,6 +500,6 @@ SlashCmdList.SOJISALT = function(msg)
     end
     print_("No other character called '" .. rest .. "'.")
   else
-    print_("/sas (open window), /sas bar, /sas minimap, /sas forget <character>")
+    print_("/sas or /alts (open window), /sas bar, /sas minimap, /sas forget <character>")
   end
 end
